@@ -56,7 +56,9 @@
 /* ---------- the tower ---------- */
 .tower .t-body { fill: #0e2638; }
 .tower .t-roof { fill: #18384f; } .tower .t-plant { fill: #143349; }
-.tower .t-sign rect { fill: #0b2133; stroke: var(--mint); stroke-width: 1.5; } .tower .t-sign path { fill: var(--mint); }
+.tower .t-sign rect { fill: #0b2133; stroke: var(--mint); stroke-width: 1.5; }
+.tower .t-sign .lg-a { fill: #e8f0f5; } .tower .t-sign .lg-b { fill: var(--mint); }
+.tower .t-sign .lg-line { fill: none; stroke: var(--mint); stroke-width: 2.4; stroke-linecap: round; }
 .tower .fl-band { fill: transparent; transition: fill .5s; }
 .tower .fl-line { stroke: rgba(160, 200, 230, .12); }
 .tower .w { fill: #132e44; transition: fill .6s, opacity .6s; }
