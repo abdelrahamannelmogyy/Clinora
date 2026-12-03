@@ -1,5 +1,6 @@
-// Clinora Hospital page ("the night shift"): reveals, real counters, the active floor in the tower and the lift panel,
-// the hero paused off-screen, and the one-record map. Everything reads without this script; with reduced motion nothing
+// Clinora edition pages (Hospital "the night shift", Clinic "morning to closing", Department "one request"): reveals,
+// real counters, the story's active chapter (lit in the side drawing and the side buttons), the hero paused off-screen,
+// the one-record map and the feature index filter. Everything reads without this script; with reduced motion nothing
 // moves and every element shows its final state.
 (function () {
   "use strict";
@@ -10,7 +11,7 @@
   var all = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
 
   // reveals (once)
-  var reveal = all(".hosp .rv, .hosp .eye, .hosp .map");
+  var reveal = all(".rv, .eye, .map");
   if (!IO || still) { reveal.forEach(function (el) { el.classList.add("in"); }); }
   else {
     var ro = new IntersectionObserver(function (entries) {
@@ -46,22 +47,29 @@
     hero.classList.toggle("off", !entries[0].isIntersecting);
   }).observe(hero);
 
-  // floors: the active chapter lights its floor, moves the record and marks the lift button
+  // the story: the active chapter lights its part of the side drawing, moves the marker and marks its side button
   var chapters = all(".chapter[data-floor]");
+  var side = document.querySelector(".floors-side");
+  var parts = all(".side-art [data-floor]");
   var tower = document.querySelector(".t-side");
-  var floors = tower ? all(".fl", tower) : [];
   var buttons = all(".lift-btn");
   var fh = tower ? parseFloat(tower.style.getPropertyValue("--fh")) || 56 : 56;
   var current = -1;
   var setFloor = function (i) {
     if (i === current) return;
     current = i;
-    chapters.forEach(function (c) { c.classList.toggle("on", +c.getAttribute("data-floor") === i); });
-    floors.forEach(function (f) {
+    var col = null;
+    chapters.forEach(function (c) {
+      var on = +c.getAttribute("data-floor") === i;
+      c.classList.toggle("on", on);
+      if (on) col = c.getAttribute("data-col");
+    });
+    parts.forEach(function (f) {
       var k = +f.getAttribute("data-floor");
       f.classList.toggle("on", k === i);
       f.classList.toggle("past", k < i);
     });
+    if (side) { side.style.setProperty("--i", String(i)); if (col !== null) side.style.setProperty("--col", col); }
     if (tower) tower.style.setProperty("--ry", String(-i * fh));
     buttons.forEach(function (b) {
       var on = +b.getAttribute("data-floor") === i;
@@ -73,7 +81,7 @@
     });
   };
   if (chapters.length) {
-    // the active floor is the last chapter whose top has passed the middle of the screen (works for fast jumps too)
+    // the active chapter is the last one whose top has passed the middle of the screen (works for fast jumps too)
     var ticking = false;
     var measure = function () {
       ticking = false;
@@ -86,6 +94,17 @@
     window.addEventListener("resize", ask);
     measure();
   }
+
+  // the feature index: filter by area (every feature is listed without the script)
+  var filters = all(".ix-filter");
+  var groups = all(".ix-group");
+  filters.forEach(function (b) {
+    b.addEventListener("click", function () {
+      var area = b.getAttribute("data-area");
+      filters.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      groups.forEach(function (g) { g.hidden = area !== "all" && g.getAttribute("data-area") !== area; });
+    });
+  });
 
   // the one-record map: a node lights its spoke and explains itself
   var nodes = all(".map .node");
