@@ -95,6 +95,21 @@
     measure();
   }
 
+  // the main page's chooser: "which edition fits you?" lights the matching door (the doors work without it)
+  var fits = all(".fit-btn");
+  var doorList = document.querySelector(".hub-fit .doors");
+  fits.forEach(function (b) {
+    b.addEventListener("click", function () {
+      var ed = b.getAttribute("data-ed");
+      fits.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      if (!doorList) return;
+      doorList.classList.add("picking");
+      all(".door", doorList).forEach(function (d) { d.classList.toggle("pick", d.getAttribute("data-ed") === ed); });
+      var door = doorList.querySelector('.door[data-ed="' + ed + '"] a');
+      if (door && window.innerWidth < 900) door.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    });
+  });
+
   // the feature index: filter by area (every feature is listed without the script)
   var filters = all(".ix-filter");
   var groups = all(".ix-group");

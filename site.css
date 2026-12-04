@@ -258,3 +258,44 @@ svg.iso polygon { stroke-width: .6; stroke-linejoin: round; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .js .stop figure { opacity: 1; transform: none; }
 }
+
+/* ---------- commercial sections shared by every page (owner 2026-12-04): how to start, films, FAQ, brochure ---------- */
+.sx-kick { font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #0a6f78; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+.sx-kick::before { content: ""; width: 28px; height: 2px; background: currentColor; border-radius: 2px; }
+[lang="ar"] .sx-kick { letter-spacing: 0; font-size: 15px; }
+.s-start, .s-film, .s-faq { color: #14222e; }
+.s-start h2, .s-film h2, .s-faq h2 { font-size: clamp(28px, 4vw, 48px); line-height: 1.2; color: #0f2a3f; margin: 0 0 32px; }
+.s-start { background: #fff; padding: 90px 0; }
+.start-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; counter-reset: s; position: relative; }
+.start-steps::before { content: ""; position: absolute; top: 27px; inset-inline: 28px; height: 2px; background: repeating-linear-gradient(90deg, #0a6f78 0 8px, transparent 8px 16px); opacity: .5; }
+.start-steps li { position: relative; padding-inline-end: 28px; }
+.start-steps .n { position: relative; z-index: 1; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #0f2a3f; color: #fff; font-weight: 700; font-size: 22px; margin-bottom: 18px; box-shadow: 0 0 0 8px #fff; }
+.start-steps li:first-child .n { background: #0a7d4f; }
+.start-steps h3 { font-size: 21px; margin: 0 0 8px; color: #0f2a3f; }
+.start-steps p { color: #52606c; margin: 0; font-size: 16px; }
+.s-film { background: #0f2a3f; color: #e8f0f5; padding: 90px 0; }
+.s-film h2 { color: #fff; } .s-film .sx-kick { color: #3fd0bc; }
+.films { display: grid; gap: 24px; grid-template-columns: minmax(0, 860px); justify-content: center; }
+.two-films .films { grid-template-columns: 1fr 1fr; justify-content: stretch; }
+.film { margin: 0; }
+.film video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; background: #0b1118; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .8); }
+.film figcaption { margin-top: 10px; font-weight: 600; color: #c3d3df; }
+.film-note { margin: 18px 0 0; color: #9fb6c8; font-size: 14px; }
+.s-faq { background: #f3f6f8; padding: 90px 0; }
+.faq-in { display: grid; grid-template-columns: .8fr 1.2fr; gap: 48px; align-items: start; }
+.faq-in > * { min-width: 0; }
+.qa { background: #fff; border: 1px solid #dde3e8; border-radius: 14px; margin-bottom: 10px; transition: box-shadow .25s; }
+.qa[open] { box-shadow: 0 16px 34px -24px rgba(15, 42, 63, .45); border-color: #b9d9d6; }
+.qa summary { cursor: pointer; list-style: none; padding: 18px 22px; font-weight: 700; font-size: 17px; display: flex; justify-content: space-between; gap: 16px; align-items: center; color: #0f2a3f; }
+.qa summary::-webkit-details-marker { display: none; }
+.qa summary::after { content: "+"; flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #e2f6f2; color: #0a6f78; font-weight: 700; transition: transform .25s; }
+.qa[open] summary::after { transform: rotate(45deg); }
+.qa summary:focus-visible { outline: 3px solid #2b59c3; outline-offset: 2px; border-radius: 14px; }
+.qa p { margin: 0; padding: 0 22px 20px; color: #52606c; font-size: 16px; line-height: 1.75; }
+.contact .pdf-link { display: inline-flex; gap: 8px; align-items: center; justify-content: center; margin-top: 12px; color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
+.contact .pdf-link span { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: #b42318; color: #fff; text-decoration: none; }
+.contact-card { display: grid; justify-items: center; }
+@media (max-width: 860px) {
+  .start-steps { grid-template-columns: 1fr; gap: 26px; } .start-steps::before { display: none; }
+  .two-films .films, .faq-in { grid-template-columns: 1fr; }
+}
