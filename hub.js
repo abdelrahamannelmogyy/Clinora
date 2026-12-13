@@ -103,111 +103,211 @@
   function shade(ctx, blur, dy, a) { ctx.shadowColor = rgba(NAVY, a); ctx.shadowBlur = blur; ctx.shadowOffsetY = dy; ctx.shadowOffsetX = 0; }
   function noshade(ctx) { ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
   // a handwritten word: a wavy line that starts at x and runs `len` in direction dir
-  function scribble(ctx, x, y, len, amp, seed, dir) {
+  function scribble(ctx, x, y, len, amp, seed, dir, k) {            // k (1 to 0): how much of the hand's wobble is left
     var n = Math.max(3, Math.round(len / (amp * 1.7)));
+    if (k === undefined) k = 1;
     ctx.beginPath(); ctx.moveTo(x, y);
     for (var i = 1; i <= n; i++) {
-      ctx.quadraticCurveTo(x + dir * len * (i - 0.5) / n, y + (rnd(seed + i * 9.1) - 0.5) * amp * 2.8,
-        x + dir * len * i / n, y + (rnd(seed + i * 3.7) - 0.5) * amp * 1.6);
+      ctx.quadraticCurveTo(x + dir * len * (i - 0.5) / n, y + (rnd(seed + i * 9.1) - 0.5) * amp * 2.8 * k,
+        x + dir * len * i / n, y + (i === n ? 0 : (rnd(seed + i * 3.7) - 0.5) * amp * 1.6 * k));
     }
     ctx.stroke();
   }
   var DIR = rtl ? -1 : 1;                              // handwriting runs the way the page reads
 
-  /* ---------- the things on the desk; each is drawn around (0, 0) in a box of w by h pixels ---------- */
-  var PAPER = {
-    // the appointment book, open: two ruled pages, names written in, some crossed out
-    book: function (ctx, w, h) {
-      var pw = w / 2 - 1, lw = Math.max(0.7, h * 0.007), rows = 8, rh = h * 0.84 / rows, i, pg, y, x0, len;
-      shade(ctx, h * 0.1, h * 0.03, 0.3);
-      rr(ctx, -w / 2 - h * 0.02, -h / 2 - h * 0.02, w + h * 0.04, h * 1.04, h * 0.03); ctx.fillStyle = "#1d4361"; ctx.fill();
-      noshade(ctx);
-      for (pg = 0; pg < 2; pg++) {
-        var px0 = pg ? 1 : -w / 2;
-        ctx.fillStyle = "#fffdf7"; ctx.fillRect(px0, -h / 2, pw, h);
-        ctx.strokeStyle = rgba(BLUE, 0.2); ctx.lineWidth = lw;
-        ctx.beginPath();
-        for (i = 1; i <= rows; i++) { y = -h / 2 + h * 0.1 + i * rh; ctx.moveTo(px0 + pw * 0.05, y); ctx.lineTo(px0 + pw * 0.95, y); }
-        var cx = rtl ? px0 + pw * 0.8 : px0 + pw * 0.2;            // the column of times
-        ctx.moveTo(cx, -h / 2 + h * 0.08); ctx.lineTo(cx, h / 2 - h * 0.06);
+
+  /* ---------- the three papers that come alive. Each is drawn around (0, 0) in a box of w by h pixels.
+     m (0 to 1): the handwriting straightens into the clean rows of a card; a (0 to 1): what the system adds to it.
+     Positions are fractions of the box: u from the side the writing starts on, v from the top. ---------- */
+  var CREAM = [255, 253, 247], WHITE = [255, 255, 255], SLATE = [192, 204, 214], DARK = [62, 88, 110], GREEN = [37, 164, 102], AMBER = [240, 180, 41];
+  var mixc = function (c1, c2, k, al) { return rgba([Math.round(lerp(c1[0], c2[0], k)), Math.round(lerp(c1[1], c2[1], k)), Math.round(lerp(c1[2], c2[2], k))], al === undefined ? 1 : al); };
+  function fade(ctx, k, fn) { if (k <= 0.004) return; var g = ctx.globalAlpha; ctx.globalAlpha = g * Math.min(1, k); fn(); ctx.globalAlpha = g; }
+  function px(w, u) { return DIR * (u - 0.5) * w; }
+  function box(ctx, w, h, u, v, bw, bh, r) {            // a rounded bar: starts at u, centred on v, bw of w wide, bh of h high
+    var x = DIR > 0 ? (u - 0.5) * w : (0.5 - u - bw) * w;
+    rr(ctx, x, (v - 0.5) * h - bh * h / 2, bw * w, bh * h, r === undefined ? bh * h / 2 : r * h);
+  }
+  // one written line: P on the paper and C on the card, each [u, v, length]
+  function ink(ctx, w, h, P, C, m, seed, col, thick) {
+    var u = lerp(P[0], C[0], m), v = lerp(P[1], C[1], m), len = lerp(P[2], C[2], m);
+    ctx.lineWidth = lerp(Math.max(0.8, h * 0.011), h * (thick || 0.034), m);
+    ctx.strokeStyle = mixc(INK, col || SLATE, m, lerp(0.8, 1, m));
+    ctx.lineCap = "round";
+    scribble(ctx, px(w, u), (v - 0.5) * h, len * w, h * 0.015, seed, DIR, (1 - m) * (1 - m));
+    ctx.lineCap = "butt";
+  }
+  function sheet(ctx, w, h, m, flat, tone) {
+    if (!flat) shade(ctx, h * 0.09, h * 0.03, 0.27);
+    rr(ctx, -w / 2, -h / 2, w, h, lerp(h * 0.012, Math.min(18, h * 0.05), m)); ctx.fillStyle = mixc(tone || CREAM, WHITE, m); ctx.fill();
+    noshade(ctx);
+    if (m > 0.01) { ctx.lineWidth = 1; ctx.strokeStyle = rgba(NAVY, 0.14 * m); ctx.stroke(); }
+  }
+  function digits(ctx, text, x, y, size, col) {
+    if (size < 5.5) return;
+    ctx.font = "700 " + size.toFixed(1) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.direction = "ltr";
+    ctx.fillStyle = col; ctx.fillText(text, x, y + size * 0.06);
+  }
+  var TIMES = [["9:00", "9:20", "9:40", "10:00"], ["9:10", "9:30", "9:50", "10:10"]];
+  var DOC = {
+    // the appointment book: two pages of names become two doctors' lists, and one patient gets ticket A-07
+    book: function (ctx, w, h, m, a, flat) {
+      var lw = Math.max(0.7, h * 0.007), pg, j, c0, pv, cv, rows = 7;
+      fade(ctx, 1 - m, function () { rr(ctx, -w / 2 - h * 0.02, -h / 2 - h * 0.02, w + h * 0.04, h * 1.04, h * 0.03); ctx.fillStyle = "#1d4361"; ctx.fill(); });
+      sheet(ctx, w, h, m, flat);
+      fade(ctx, 1 - m, function () {                    // the ruled pages and the rings
+        ctx.strokeStyle = rgba(BLUE, 0.2); ctx.lineWidth = lw; ctx.beginPath();
+        for (pg = 0; pg < 2; pg++) {
+          c0 = pg ? 0.52 : 0.04;
+          for (j = 0; j < rows; j++) { pv = (0.12 + j * 0.118 + 0.05 - 0.5) * h; ctx.moveTo(px(w, c0), pv); ctx.lineTo(px(w, c0 + 0.44), pv); }
+          ctx.moveTo(px(w, c0 + 0.085), -h * 0.43); ctx.lineTo(px(w, c0 + 0.085), h * 0.44);
+        }
         ctx.stroke();
-        ctx.lineWidth = lw * 1.5; ctx.lineCap = "round";
-        for (i = 0; i < rows; i++) {
-          y = -h / 2 + h * 0.1 + (i + 0.62) * rh;
-          ctx.strokeStyle = rgba(NAVY, 0.45);                    // the time
-          scribble(ctx, rtl ? px0 + pw * 0.93 : px0 + pw * 0.07, y, pw * 0.09, rh * 0.12, pg * 40 + i, DIR);
-          if (rnd(pg * 17 + i * 3.3) < 0.2) continue;            // an empty slot
-          x0 = rtl ? px0 + pw * 0.75 : px0 + pw * 0.25; len = pw * (0.3 + rnd(pg * 7 + i) * 0.36);
-          ctx.strokeStyle = rgba(INK, 0.78);
-          scribble(ctx, x0, y, len, rh * 0.17, pg * 90 + i * 5, DIR);
-          if (rnd(pg * 31 + i * 1.7) < 0.22) {                   // crossed out
-            ctx.strokeStyle = rgba(RED, 0.7); ctx.beginPath(); ctx.moveTo(x0 - DIR * 2, y + rh * 0.06); ctx.lineTo(x0 + DIR * (len + 3), y - rh * 0.1); ctx.stroke();
+        ctx.fillStyle = rgba(NAVY, 0.1); ctx.fillRect(-w * 0.006, -h / 2, w * 0.012, h);
+        ctx.fillStyle = "#8fa3b3";
+        for (j = 0; j < 9; j++) { ctx.beginPath(); ctx.arc(0, -h / 2 + h * (0.08 + j * 0.105), Math.max(1, h * 0.012), 0, TAU); ctx.fill(); }
+      });
+      fade(ctx, m, function () { ctx.fillStyle = rgba(NAVY, 0.1); ctx.fillRect(-0.5, -h * 0.41, 1, h * 0.82); });
+      for (pg = 0; pg < 2; pg++) {
+        c0 = pg ? 0.52 : 0.04;
+        fade(ctx, m, function () { ctx.fillStyle = rgba(pg ? BLUE : TEAL, 0.9); ctx.beginPath(); ctx.arc(px(w, c0 + 0.035), (0.15 - 0.5) * h, h * 0.046, 0, TAU); ctx.fill(); });
+        ink(ctx, w, h, [c0 + 0.11, 0.12, 0.2], [c0 + 0.09, 0.15, 0.19], m, pg * 50 + 1, DARK, 0.042);       // the doctor
+        for (j = 1; j < rows; j++) {
+          pv = 0.12 + j * 0.118; cv = 0.36 + (j - 1) * 0.155;
+          var star = pg === 0 && j === 2, seed = pg * 90 + j * 5;
+          var blank = !star && rnd(pg * 17 + j * 3.3) < 0.2, struck = !star && !blank && rnd(pg * 31 + j * 1.7) < 0.24;
+          var len = 0.13 + rnd(pg * 7 + j) * 0.14;
+          if (j > 4) {                                   // the lines the list has no room for
+            fade(ctx, 1 - m, function () { ink(ctx, w, h, [c0 + 0.005, pv, 0.05], [c0 + 0.005, pv, 0.05], m, seed + 1); if (!blank) ink(ctx, w, h, [c0 + 0.11, pv, len], [c0 + 0.11, pv, len], m, seed); });
+            continue;
+          }
+          if (star) fade(ctx, a, function () { box(ctx, w, h, c0 - 0.012, cv, 0.465, 0.125, 0.025); ctx.fillStyle = rgba(MINT, 0.22); ctx.fill(); });
+          fade(ctx, 1 - m, function () { ink(ctx, w, h, [c0 + 0.005, pv, 0.05], [c0 + 0.01, cv, 0.05], m, seed + 1); });
+          fade(ctx, m, function () {                     // the time
+            box(ctx, w, h, c0, cv, 0.088, 0.082, 0.02); ctx.fillStyle = rgba(TEAL, 0.12); ctx.fill();
+            digits(ctx, TIMES[pg][j - 1], px(w, c0 + 0.044), (cv - 0.5) * h, h * 0.04, rgba(TEAL, 1));
+          });
+          if (blank) fade(ctx, m, function () {          // a free slot
+            box(ctx, w, h, c0 + 0.105, cv, 0.2, 0.06); ctx.setLineDash([h * 0.014, h * 0.012]); ctx.lineWidth = Math.max(1, h * 0.004); ctx.strokeStyle = rgba(SLATE, 1); ctx.stroke(); ctx.setLineDash([]);
+          });
+          else {
+            ink(ctx, w, h, [c0 + 0.11, pv, len], [c0 + 0.105, cv, star ? 0.19 : Math.min(0.26, len + 0.03)], m, seed, struck ? [222, 228, 233] : SLATE, 0.036);
+            if (struck) fade(ctx, 1 - m, function () {
+              ctx.strokeStyle = rgba(RED, 0.7); ctx.lineWidth = Math.max(0.8, h * 0.011); ctx.beginPath();
+              ctx.moveTo(px(w, c0 + 0.1), (pv + 0.012 - 0.5) * h); ctx.lineTo(px(w, c0 + 0.125 + len), (pv - 0.02 - 0.5) * h); ctx.stroke();
+            });
+          }
+          if (!blank && !(star && a > 0.02)) fade(ctx, m * (star ? 1 - a : 1), function () {
+            ctx.fillStyle = struck ? rgba(SLATE, 1) : rgba(j % 2 ? GREEN : AMBER, 1);
+            ctx.beginPath(); ctx.arc(px(w, c0 + 0.415), (cv - 0.5) * h, h * 0.017, 0, TAU); ctx.fill();
+          });
+          if (star && a > 0.01) {                        // the ticket
+            var k = out(a), tw = w * 0.1 * k, th = h * 0.085 * k;
+            shade(ctx, th * 0.5, th * 0.15, 0.25); rr(ctx, px(w, c0 + 0.385) - tw / 2, (cv - 0.5) * h - th / 2, tw, th, th * 0.22); ctx.fillStyle = "#ffd166"; ctx.fill(); noshade(ctx);
+            digits(ctx, "A-07", px(w, c0 + 0.385), (cv - 0.5) * h, th * 0.5, "#0f2a3f");
           }
         }
       }
-      ctx.fillStyle = "#8fa3b3";                                 // the rings in the middle
-      for (i = 0; i < 9; i++) { ctx.beginPath(); ctx.arc(0, -h / 2 + h * (0.08 + i * 0.105), Math.max(1, h * 0.012), 0, TAU); ctx.fill(); }
-      ctx.lineCap = "butt";
     },
-    // a handwritten prescription: letterhead, Rx, the lines, a signature and a stamp
-    rx: function (ctx, w, h) {
-      var lw = Math.max(0.7, h * 0.006), i, y, sx = rtl ? w / 2 - w * 0.1 : -w / 2 + w * 0.1;
-      shade(ctx, h * 0.08, h * 0.025, 0.26);
-      rr(ctx, -w / 2, -h / 2, w, h, h * 0.012); ctx.fillStyle = "#fffefb"; ctx.fill();
-      noshade(ctx);
-      ctx.fillStyle = rgba(TEAL, 0.85); ctx.beginPath(); ctx.arc(sx + DIR * w * 0.04, -h / 2 + h * 0.085, h * 0.03, 0, TAU); ctx.fill();
-      ctx.strokeStyle = rgba(NAVY, 0.3); ctx.lineWidth = lw * 1.6; ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(sx + DIR * w * 0.14, -h / 2 + h * 0.07); ctx.lineTo(sx + DIR * w * 0.56, -h / 2 + h * 0.07);
-      ctx.moveTo(sx + DIR * w * 0.14, -h / 2 + h * 0.1); ctx.lineTo(sx + DIR * w * 0.42, -h / 2 + h * 0.1);
-      ctx.stroke();
-      ctx.strokeStyle = rgba(TEAL, 0.5); ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(-w * 0.42, -h / 2 + h * 0.15); ctx.lineTo(w * 0.42, -h / 2 + h * 0.15); ctx.stroke();
-      ctx.fillStyle = rgba(NAVY, 0.8); ctx.font = "italic 700 " + (h * 0.1).toFixed(1) + "px Georgia, 'Times New Roman', serif";
-      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.direction = "ltr";
-      ctx.fillText("Rx", -w / 2 + w * 0.1, -h / 2 + h * 0.28);
-      ctx.strokeStyle = rgba(INK, 0.8); ctx.lineWidth = lw * 1.7;
+    // the prescription: every line is checked, and the one that meets an allergy is caught
+    rx: function (ctx, w, h, m, a, flat) {
+      var lw = Math.max(0.7, h * 0.006), i, pv, cv, good = 0;
+      sheet(ctx, w, h, m, flat, [255, 254, 251]);
+      ctx.fillStyle = rgba(TEAL, 0.85); ctx.beginPath(); ctx.arc(px(w, lerp(0.14, 0.075, m)), (lerp(0.085, 0.135, m) - 0.5) * h, h * lerp(0.03, 0.05, m), 0, TAU); ctx.fill();
+      ink(ctx, w, h, [0.24, 0.07, 0.42], [0.125, 0.11, 0.22], m, 11, DARK, 0.042);
+      ink(ctx, w, h, [0.24, 0.105, 0.28], [0.125, 0.172, 0.13], m, 12, SLATE, 0.028);
+      ctx.strokeStyle = mixc(TEAL, NAVY, m, lerp(0.5, 0.12, m)); ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(-w * 0.44, (lerp(0.15, 0.255, m) - 0.5) * h); ctx.lineTo(w * 0.44, (lerp(0.15, 0.255, m) - 0.5) * h); ctx.stroke();
+      ctx.fillStyle = rgba(NAVY, lerp(0.8, 0.28, m)); ctx.font = "italic 700 " + (h * 0.1).toFixed(1) + "px Georgia, 'Times New Roman', serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.direction = "ltr";
+      ctx.fillText("Rx", px(w, lerp(0.17, 0.9, m)), (lerp(0.255, 0.135, m) - 0.5) * h);
       for (i = 0; i < 6; i++) {
-        y = -h / 2 + h * (0.36 + i * 0.075);
-        scribble(ctx, sx, y, w * (0.42 + rnd(i * 2.9) * 0.34), h * 0.013, 300 + i * 7, DIR);
+        pv = 0.36 + i * 0.075; cv = 0.365 + i * 0.152;
+        var plen = 0.42 + rnd(i * 2.9) * 0.3, bad = i === 1;
+        if (i > 3) { fade(ctx, 1 - m, function () { ink(ctx, w, h, [0.1, pv, plen], [0.1, pv, plen], m, 300 + i * 7); }); continue; }
+        if (bad) fade(ctx, a, function () {
+          box(ctx, w, h, 0.035, cv, 0.93, 0.128, 0.028); ctx.fillStyle = rgba(RED, 0.08); ctx.fill();
+          ctx.lineWidth = Math.max(1, h * 0.005); ctx.strokeStyle = rgba(RED, 0.6); ctx.stroke();
+        });
+        fade(ctx, m, function () {                       // the capsule, the dose, how often
+          var cx = px(w, 0.09), cy = (cv - 0.5) * h, pl = h * 0.085, ph = h * 0.04, col = bad ? mixc(TEAL, RED, a) : rgba(TEAL, 1);
+          ctx.globalAlpha *= 0.3; rr(ctx, cx - pl / 2, cy - ph / 2, pl, ph, ph / 2); ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha /= 0.3;
+          rr(ctx, cx - pl / 2, cy - ph / 2, pl / 2, ph, ph / 2); ctx.fillStyle = col; ctx.fill();
+          ctx.fillStyle = rgba(SLATE, 0.6); box(ctx, w, h, 0.52, cv, 0.1, 0.032); ctx.fill(); box(ctx, w, h, 0.65, cv, 0.07, 0.032); ctx.fill();
+        });
+        ink(ctx, w, h, [0.1, pv, plen], [0.155, cv, 0.22 + rnd(i * 2.9) * 0.1], m, 300 + i * 7, bad ? [Math.round(lerp(192, 222, a)), Math.round(lerp(204, 132, a)), Math.round(lerp(214, 124, a))] : SLATE, 0.038);
+        var mx = px(w, 0.895), my = (cv - 0.5) * h, mr = h * 0.036;
+        if (bad) {                                       // caught
+          var kb = out(clamp01(a * 2 - 0.7));
+          if (kb > 0.01) {
+            ctx.save(); ctx.translate(mx, my); ctx.scale(kb, kb);
+            ctx.beginPath(); ctx.moveTo(0, -mr * 1.05); ctx.lineTo(mr * 1.15, mr * 0.85); ctx.lineTo(-mr * 1.15, mr * 0.85); ctx.closePath();
+            ctx.lineJoin = "round"; ctx.lineWidth = mr * 0.5; ctx.strokeStyle = rgba(RED, 1); ctx.stroke(); ctx.fillStyle = rgba(RED, 1); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.fillRect(-mr * 0.11, -mr * 0.5, mr * 0.22, mr * 0.7); ctx.beginPath(); ctx.arc(0, mr * 0.55, mr * 0.14, 0, TAU); ctx.fill();
+            ctx.restore(); ctx.lineJoin = "miter";
+          }
+        } else {                                         // checked, one after another
+          fade(ctx, clamp01(a * 3.4 - good * 0.55), function () {
+            ctx.fillStyle = rgba(GREEN, 0.16); ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill();
+            ctx.strokeStyle = rgba(GREEN, 1); ctx.lineWidth = Math.max(1.2, mr * 0.24); ctx.lineCap = "round"; ctx.lineJoin = "round";
+            ctx.beginPath(); ctx.moveTo(mx - mr * 0.42, my + mr * 0.02); ctx.lineTo(mx - mr * 0.1, my + mr * 0.34); ctx.lineTo(mx + mr * 0.46, my - mr * 0.32); ctx.stroke();
+            ctx.lineCap = "butt"; ctx.lineJoin = "miter";
+          });
+          good++;
+        }
       }
-      ctx.lineWidth = lw * 1.4;                                   // the signature
-      scribble(ctx, -sx, h / 2 - h * 0.1, w * 0.34, h * 0.035, 77, -DIR);
-      ctx.save();                                                 // the clinic's stamp
-      ctx.translate(sx + DIR * w * 0.14, h / 2 - h * 0.13); ctx.rotate(-0.3);
-      ctx.strokeStyle = rgba(TEAL, 0.55); ctx.lineWidth = lw * 1.8;
-      ctx.beginPath(); ctx.arc(0, 0, h * 0.07, 0, TAU); ctx.stroke();
-      ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(0, 0, h * 0.052, 0, TAU); ctx.stroke();
-      scribble(ctx, -h * 0.035, 0, h * 0.07, h * 0.008, 5, 1);
-      ctx.restore();
-      ctx.lineCap = "butt";
+      fade(ctx, 1 - m, function () {                     // the signature and the clinic's stamp
+        ctx.strokeStyle = rgba(INK, 0.8); ctx.lineWidth = lw * 1.4; ctx.lineCap = "round";
+        scribble(ctx, px(w, 0.9), h * 0.4, w * 0.34, h * 0.035, 77, -DIR);
+        ctx.save(); ctx.translate(px(w, 0.24), h * 0.37); ctx.rotate(-0.3);
+        ctx.strokeStyle = rgba(TEAL, 0.55); ctx.lineWidth = lw * 1.8; ctx.beginPath(); ctx.arc(0, 0, h * 0.07, 0, TAU); ctx.stroke();
+        ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(0, 0, h * 0.052, 0, TAU); ctx.stroke();
+        scribble(ctx, -h * 0.035, 0, h * 0.07, h * 0.008, 5, 1);
+        ctx.restore(); ctx.lineCap = "butt";
+      });
     },
-    // the receipt pad: a carbon copy under it, the lines with their amounts, the total in a box
-    receipt: function (ctx, w, h) {
-      var lw = Math.max(0.7, h * 0.006), i, y, sx = rtl ? w / 2 - w * 0.1 : -w / 2 + w * 0.1;
-      ctx.save(); ctx.rotate(0.05); rr(ctx, -w / 2 + w * 0.04, -h / 2 + h * 0.02, w, h, 2); ctx.fillStyle = "#f6c9d0"; ctx.fill(); ctx.restore();
-      shade(ctx, h * 0.07, h * 0.022, 0.26);
-      rr(ctx, -w / 2, -h / 2, w, h, 2); ctx.fillStyle = "#fffef8"; ctx.fill();
-      noshade(ctx);
-      ctx.fillStyle = "#c9d3da"; ctx.fillRect(-w / 2, -h / 2, w, h * 0.045);      // the glued edge
-      ctx.strokeStyle = rgba(NAVY, 0.55); ctx.lineWidth = lw * 2; ctx.lineCap = "round";
-      scribble(ctx, -w * 0.2, -h / 2 + h * 0.12, w * 0.4, h * 0.012, 9, 1);
-      ctx.strokeStyle = rgba(NAVY, 0.22); ctx.lineWidth = lw;
-      ctx.beginPath(); ctx.moveTo(-w * 0.42, -h / 2 + h * 0.17); ctx.lineTo(w * 0.42, -h / 2 + h * 0.17); ctx.stroke();
-      for (i = 0; i < 6; i++) {
-        y = -h / 2 + h * (0.25 + i * 0.085);
-        ctx.strokeStyle = rgba(INK, 0.78); ctx.lineWidth = lw * 1.6;
-        scribble(ctx, sx, y, w * (0.3 + rnd(i * 4.1) * 0.18), h * 0.011, 500 + i * 3, DIR);
-        scribble(ctx, -sx, y, w * 0.16, h * 0.011, 600 + i * 3, -DIR);          // the amount
-        ctx.strokeStyle = rgba(NAVY, 0.14); ctx.lineWidth = lw;
-        ctx.beginPath(); ctx.moveTo(-w * 0.42, y + h * 0.03); ctx.lineTo(w * 0.42, y + h * 0.03); ctx.stroke();
+    // the receipt pad: the day's receipts add up to the owner's picture, paid and still unpaid
+    receipt: function (ctx, w, h, m, a, flat) {
+      var lw = Math.max(0.7, h * 0.006), i, pv, cv;
+      fade(ctx, 1 - m, function () { ctx.save(); ctx.rotate(0.05); rr(ctx, -w / 2 + w * 0.04, -h / 2 + h * 0.02, w, h, 2); ctx.fillStyle = "#f6c9d0"; ctx.fill(); ctx.restore(); });
+      sheet(ctx, w, h, m, flat, [255, 254, 248]);
+      fade(ctx, 1 - m, function () {
+        ctx.fillStyle = "#c9d3da"; ctx.fillRect(-w / 2, -h / 2, w, h * 0.045);
+        ctx.strokeStyle = rgba(NAVY, 0.16); ctx.lineWidth = lw; ctx.beginPath();
+        for (i = 0; i <= 5; i++) { pv = (0.2 + i * 0.105 - 0.5) * h; ctx.moveTo(-w * 0.42, pv); ctx.lineTo(w * 0.42, pv); }
+        ctx.stroke();
+        ctx.strokeStyle = rgba(NAVY, 0.6); ctx.lineWidth = lw * 1.6; box(ctx, w, h, 0.5, 0.875, 0.42, 0.1, 0.004); ctx.stroke();
+      });
+      ink(ctx, w, h, [0.3, 0.12, 0.4], [0.06, 0.14, 0.2], m, 9, DARK, 0.042);
+      for (i = 0; i < 5; i++) {
+        pv = 0.255 + i * 0.105; cv = 0.36 + i * 0.122;
+        ink(ctx, w, h, [0.1, pv, 0.3 + rnd(i * 4.1) * 0.16], [0.06, cv, 0.15 + rnd(i * 4.1) * 0.08], m, 500 + i * 3, SLATE, 0.032);
+        ink(ctx, w, h, [0.72, pv, 0.17], [0.33, cv, 0.08], m, 600 + i * 3, i === 2 || i === 4 ? [244, 205, 110] : [126, 196, 196], 0.032);
       }
-      ctx.strokeStyle = rgba(NAVY, 0.6); ctx.lineWidth = lw * 1.6;
-      var bx = rtl ? -w * 0.42 : w * 0.42 - w * 0.4;
-      ctx.strokeRect(bx, h / 2 - h * 0.17, w * 0.4, h * 0.1);
-      ctx.strokeStyle = rgba(INK, 0.9); ctx.lineWidth = lw * 2.2;
-      scribble(ctx, bx + w * 0.06, h / 2 - h * 0.12, w * 0.28, h * 0.014, 71, 1);
-      ctx.lineCap = "butt";
-    },
+      ink(ctx, w, h, [0.56, 0.875, 0.3], [0.54, 0.15, 0.17], m, 71, NAVY, 0.062);              // the total
+      fade(ctx, m, function () {
+        var base = (0.89 - 0.5) * h, hs = [0.46, 0.62, 0.5, 0.78, 0.66, 0.94], un = [0.12, 0.2, 0.08, 0.24, 0.14, 0.3], c;
+        ctx.fillStyle = rgba(NAVY, 0.1); ctx.fillRect(px(w, 0.47) - 0.5, -h * 0.4, 1, h * 0.8);
+        ctx.fillStyle = rgba(TEAL, 1); ctx.beginPath(); ctx.arc(px(w, 0.8), (0.12 - 0.5) * h, h * 0.014, 0, TAU); ctx.fill();
+        ctx.fillStyle = rgba(AMBER, 1); ctx.beginPath(); ctx.arc(px(w, 0.8), (0.185 - 0.5) * h, h * 0.014, 0, TAU); ctx.fill();
+        ctx.fillStyle = rgba(SLATE, 0.7); box(ctx, w, h, 0.825, 0.12, 0.1, 0.026); ctx.fill(); box(ctx, w, h, 0.825, 0.185, 0.07, 0.026); ctx.fill();
+        ctx.fillStyle = rgba(NAVY, 0.16); ctx.fillRect(Math.min(px(w, 0.52), px(w, 0.95)), base, w * 0.43, 1);
+        for (c = 0; c < 6; c++) {                        // each day's column rises: paid, and on top what is still unpaid
+          var g = out(clamp01(a * 1.9 - c * 0.14)), full = hs[c] * 0.52 * h * g, top = full * un[c], bw = w * 0.044;
+          var x = DIR > 0 ? px(w, 0.545 + c * 0.068) : px(w, 0.545 + c * 0.068) - bw;
+          if (full < 1) continue;
+          ctx.fillStyle = rgba(TEAL, c === 5 ? 1 : 0.55); ctx.fillRect(x, base - full + top, bw, full - top);
+          rr(ctx, x, base - full, bw, top + 2, Math.min(4, bw * 0.2)); ctx.fillStyle = rgba(AMBER, c === 5 ? 1 : 0.6); ctx.fill();
+        }
+      });
+    }
+  };
+
+  /* ---------- the things on the desk; each is drawn around (0, 0) in a box of w by h pixels ---------- */
+  var PAPER = {
+    // the three that come alive (DOC), still handwritten
+    book: function (ctx, w, h) { DOC.book(ctx, w, h, 0, 0); },
+    rx: function (ctx, w, h) { DOC.rx(ctx, w, h, 0, 0); },
+    receipt: function (ctx, w, h) { DOC.receipt(ctx, w, h, 0, 0); },
     // a loose sheet of notes
     plain: function (ctx, w, h, it) {
       var lw = Math.max(0.7, h * 0.006), i, sx = rtl ? w / 2 - w * 0.1 : -w / 2 + w * 0.1;
@@ -299,6 +399,7 @@
   // The desk, 1.9 m by 1.0 m, and what lies on it (metres from its middle; r in radians). `paper` 1 to 3: the ones
   // that become screens. `gone`: the stage at which a piece of clutter leaves, and the way it goes (dx, dy).
   var DESK = { x: 3.5, y: 27.2, w: 1.9, h: 1.0 };
+  var KIND = ["book", "rx", "receipt"];               // the papers, in the order they come alive
   var ITEMS = [
     { t: "folder", x: -0.66, y: -0.2, w: 0.36, h: 0.46, r: -0.16, gone: 3.25, dx: -1, dy: -0.4 },
     { t: "plain", x: -0.5, y: 0.2, w: 0.25, h: 0.34, r: 0.32, seed: 3, gone: 1.3, dx: -0.6, dy: 1 },
@@ -371,10 +472,6 @@
     try { plan = JSON.parse(canvas.getAttribute("data-plan") || "{}"); } catch (err) { plan = {}; }
     var names = { c: plan.clinic || [], d: (plan.dept || []).slice(1), h: plan.hospital || [] };
     var deptName = (plan.dept || [])[0] || "", eds = plan.eds || [], metre = plan.metre || "m";
-    var shots = (plan.shots || []).map(function (src) {
-      var im = new Image(); im.decoding = "async"; im.src = src; return im;
-    });
-    var ready = function (im) { return im && im.complete && im.naturalWidth > 0; };
     var cam = { x: 0, y: 0, s: 1, cx: 0, cy: 0 };
     var X = function (x) { return cam.cx + (x - cam.x) * cam.s; };
     var Y = function (y) { return cam.cy + (y - cam.y) * cam.s; };
@@ -509,32 +606,19 @@
       }
       ctx.globalAlpha = 1;
     }
-    // a real screen as a card: the top of the capture, cut to the card's shape
-    function screen(ctx, im, x, y, w, h, r) {
-      rr(ctx, x, y, w, h, r);
-      ctx.save(); ctx.clip();
-      ctx.fillStyle = "#f3f6f8"; ctx.fillRect(x, y, w, h);
-      if (ready(im)) {
-        var sh = Math.min(im.naturalHeight, im.naturalWidth * h / w);
-        ctx.drawImage(im, 0, 0, im.naturalWidth, sh, x, y, w, h);
-      } else {
-        ctx.fillStyle = "#dde3e8";
-        for (var i = 0; i < 5; i++) ctx.fillRect(x + w * 0.08, y + h * (0.16 + i * 0.15), w * (0.5 + rnd(i) * 0.3), h * 0.05);
-      }
-      ctx.restore();
-    }
-    function tablet(ctx, w, h, im, lit) {
+    // the tablet on the desk: dark until the first paper lands in it, then it holds the last card
+    function tablet(ctx, w, h, kind) {
       shade(ctx, h * 0.12, h * 0.04, 0.34);
       rr(ctx, -w / 2, -h / 2, w, h, h * 0.07); ctx.fillStyle = "#0f2a3f"; ctx.fill();
       noshade(ctx);
       var sw = w * 0.92, sh = h * 0.86;
-      if (lit > 0.01 && im) { ctx.globalAlpha *= lit; screen(ctx, im, -sw / 2, -sh / 2, sw, sh, h * 0.03); ctx.globalAlpha /= lit; }
-      if (lit < 0.99) {
-        ctx.globalAlpha *= 1 - lit;
-        rr(ctx, -sw / 2, -sh / 2, sw, sh, h * 0.03); ctx.fillStyle = "#17344d"; ctx.fill();
+      ctx.save(); rr(ctx, -sw / 2, -sh / 2, sw, sh, h * 0.03); ctx.clip();
+      if (kind) DOC[kind](ctx, sw, sh, 1, 1, true);
+      else {
+        ctx.fillStyle = "#17344d"; ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
         ctx.fillStyle = "rgba(255,255,255,.07)"; ctx.beginPath(); ctx.moveTo(-sw / 2, -sh / 2); ctx.lineTo(sw * 0.1, -sh / 2); ctx.lineTo(-sw * 0.25, sh / 2); ctx.lineTo(-sw / 2, sh / 2); ctx.closePath(); ctx.fill();
-        ctx.globalAlpha /= 1 - lit;
       }
+      ctx.restore();
     }
 
     return function (f, s) {                             // s: 0 the desk, 1 to 3 the papers, then one stage per edition
@@ -668,7 +752,7 @@
         ctx.translate(dx + (it.x + ox) * sc - f.px * lift * 2.2, dy + (it.y + oy) * sc - f.py * lift * 1.6);
         ctx.rotate(rot);
         if (drop < 1) ctx.scale(1 + (1 - drop) * 0.3, 1 + (1 - drop) * 0.3);
-        if (it.t === "tablet") tablet(ctx, it.w * sc, it.h * sc, shots[Math.max(0, Math.min(shots.length, landed) - 1)], landed >= 1 ? 1 : 0);
+        if (it.t === "tablet") tablet(ctx, it.w * sc, it.h * sc, landed >= 1 ? KIND[Math.min(KIND.length, landed) - 1] : null);
         else PAPER[it.t](ctx, it.w * sc, it.h * sc, it);
         ctx.restore();
       }
@@ -703,39 +787,23 @@
       ctx.fillStyle = rgba(NAVY, 0.6); ctx.font = "600 11.5px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.direction = rtl ? "rtl" : "ltr";
       ctx.fillText(bar + " " + metre, bx0 + bw / 2, by0 - 6);
 
-      // a paper in the air: it lifts off the desk, turns over into its screen, holds, and lands in the tablet
+      // a paper in the air: it lifts off the desk, its handwriting tidies into a card, the system adds its part,
+      // and the card lands in the tablet
       if (flying && detail > 0.5) {
         it = flying;
-        var uu = s - it.paper, L = ease((uu + 0.14) / 0.26), F = clamp01((uu - 0.1) / 0.2), D = ease((uu - 0.62) / 0.24);
-        var tb = ITEMS[3], A = 1.62;
-        var cw = Math.min(W * 0.86, H * 0.6 * A), ch = cw / A;
+        var uu = s - it.paper, L = ease((uu + 0.14) / 0.26), M = ease((uu - 0.03) / 0.27), Acc = clamp01((uu - 0.26) / 0.26), D = ease((uu - 0.64) / 0.22);
+        var tb = ITEMS[3], A = 1.5;
+        var cw = Math.min(W * 0.84, H * 0.58 * A), ch = cw / A;
         var px0 = dx + it.x * sc, py0 = dy + it.y * sc, pw0 = it.w * sc, ph0 = it.h * sc;
-        var fx = W / 2, fy = H * 0.46;
-        var hh = lerp(ph0, ch, L), ww = lerp(lerp(pw0, ch * it.w / it.h, L), cw, ease(F));
-        var cx = lerp(px0, fx, L), cy = lerp(py0, fy, L) - Math.sin(L * Math.PI) * H * 0.03, rot2 = lerp(it.r, 0, L);
+        var hh = lerp(ph0, ch, L), ww = lerp(lerp(pw0, ch * it.w / it.h, L), cw, M);
+        var cx = lerp(px0, W / 2, L), cy = lerp(py0, H * 0.46, L) - Math.sin(L * Math.PI) * H * 0.03, rot2 = lerp(it.r, 0, L);
         if (D > 0) {
-          var tx = dx + tb.x * sc, ty = dy + tb.y * sc;
-          cx = lerp(cx, tx, D); cy = lerp(cy, ty, D); ww = lerp(ww, tb.w * sc * 0.92, D); hh = lerp(hh, tb.h * sc * 0.86, D); rot2 = lerp(0, tb.r, D);
+          cx = lerp(cx, dx + tb.x * sc, D); cy = lerp(cy, dy + tb.y * sc, D);
+          ww = lerp(ww, tb.w * sc * 0.92, D); hh = lerp(hh, tb.h * sc * 0.86, D); rot2 = lerp(0, tb.r, D);
         }
-        var turn = Math.cos(F * Math.PI), face = F < 0.5;
         ctx.save();
-        ctx.translate(cx, cy); ctx.rotate(rot2); ctx.scale(Math.max(0.02, Math.abs(turn)), 1);
-        if (face) PAPER[it.t](ctx, ww, hh, it);
-        else {
-          shade(ctx, 34 * (1 - D), 14 * (1 - D), 0.3);
-          rr(ctx, -ww / 2, -hh / 2, ww, hh, Math.min(12, hh * 0.04)); ctx.fillStyle = "#fff"; ctx.fill();
-          noshade(ctx);
-          screen(ctx, shots[it.paper - 1], -ww / 2, -hh / 2, ww, hh, Math.min(12, hh * 0.04));
-          ctx.lineWidth = 1; ctx.strokeStyle = rgba(NAVY, 0.18); rr(ctx, -ww / 2, -hh / 2, ww, hh, Math.min(12, hh * 0.04)); ctx.stroke();
-          var sweep = clamp01((uu - 0.24) / 0.2);          // a light passes over the new screen once
-          if (sweep > 0 && sweep < 1) {
-            ctx.save(); rr(ctx, -ww / 2, -hh / 2, ww, hh, 10); ctx.clip();
-            var gx = -ww / 2 + (ww * 1.5) * sweep - ww * 0.25, gr = ctx.createLinearGradient(gx - ww * 0.2, 0, gx + ww * 0.2, 0);
-            gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)");
-            ctx.fillStyle = gr; ctx.fillRect(-ww / 2, -hh / 2, ww, hh);
-            ctx.restore();
-          }
-        }
+        ctx.translate(cx, cy); ctx.rotate(rot2 + Math.sin(M * Math.PI) * -0.012);
+        DOC[it.t](ctx, ww, hh, M, Acc, D > 0.97);
         ctx.restore();
       }
     };
