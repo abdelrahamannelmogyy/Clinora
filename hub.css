@@ -167,6 +167,7 @@ html.js-static .film-text { padding-top: 10px; }
 .hub-eng p { color: #52606c; font-size: 18px; max-width: 52ch; }
 .eng-in { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: start; }
 .eng-in > * { min-width: 0; }
+.hub-eng .eng-status { color: #14222e; margin-top: 10px; }
 .hub-eng .window { margin-top: 22px; }
 .hub-eng .window img { max-height: 420px; width: 100%; object-fit: cover; object-position: top; }
 .eng-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }

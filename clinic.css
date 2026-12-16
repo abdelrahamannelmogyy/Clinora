@@ -85,7 +85,8 @@
 .c-wa .s-kick { color: #0a7d4f; }
 .wa-in { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
 .wa-in > * { min-width: 0; }
-.wa-note { font-weight: 700; color: #0a7d4f; margin: 0 0 20px; }
+.wa-note { font-weight: 700; color: #0a7d4f; margin: 0 0 6px; }
+.wa-status { color: #14222e; font-weight: 600; margin: 0 0 20px; max-width: 52ch; }
 .wa-shot img { max-height: 420px; object-fit: cover; object-position: top; width: 100%; }
 .bubbles { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
 .bubble { position: relative; max-width: 88%; padding: 14px 18px; border-radius: 18px; background: #fff; box-shadow: 0 10px 24px -16px rgba(20, 34, 46, .35); display: grid; gap: 4px; }
